@@ -1,0 +1,237 @@
+---
+title: "Homework2_JL6458-Hope-"
+output: github_document
+---
+
+---
+
+# Problem 1
+```{r}
+library(tidyverse)
+
+# Load the datasets from a 'data' subdirectory
+pols <- read_csv("data/pols-month.csv")
+snp <- read_csv("data/snp.csv")
+unemployment <- read_csv("data/unemployment.csv")
+
+# 1. Clean pols-month.csv
+pols_cleaned <- pols %>%
+  separate(mon, into = c("year", "month", "day"), sep = "-") %>%
+  mutate(
+    year = as.integer(year),  # Convert year to integer
+    month = month.name[as.integer(month)],
+    president = if_else(prez_gop == 1, "gop", "dem")
+  ) %>%
+  select(-prez_dem, -prez_gop, -day)
+
+# 2. Clean snp.csv
+snp_cleaned <- snp %>%
+  mutate(date = as.Date(date, format="%m/%d/%y")) %>%
+  mutate(
+    year = as.integer(format(date, "%Y")),  # Convert year to integer
+    month = format(date, "%B")
+  ) %>%
+  select(year, month, close)
+
+# 3. Tidy unemployment.csv
+unemployment_tidy <- unemployment %>%
+  pivot_longer(
+    cols = -Year,
+    names_to = "month",
+    values_to = "unemployment_rate"
+  ) %>%
+  rename(year = Year) %>%
+  mutate(
+    year = as.integer(year),  # Ensure year is an integer
+    month = factor(month, levels = month.abb, labels = month.name)
+  )
+
+# 4. Merge the datasets
+merged_data <- pols_cleaned %>%
+  left_join(snp_cleaned, by = c("year", "month")) %>%
+  left_join(unemployment_tidy, by = c("year", "month"))
+
+# Inspect the final dataset
+head(merged_data)
+```
+ 
+Description of the Datasets
+
+The pols-month.csv dataset tracks monthly political data, such as the president's party and party distribution in Congress. The snp.csv dataset contains monthly S&P 500 closing prices, and unemployment.csv provides monthly unemployment rates. By cleaning and merging these datasets, we create a unified dataset for analyzing the interplay between politics, the stock market, and the economy.
+
+The final merged dataset contains 823 observations and 10 columns. The data spans from 1947 to 2015. The key variables are year, month, president, close (S&P 500 closing price), and unemployment_rate.
+ 
+
+# Problem 2
+
+```{r}
+# 1. LOAD LIBRARIES
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(lubridate)
+
+
+# 2. DEFINE FILE PATH
+file_path <- "data/202509 Trash Wheel Collection Data.xlsx"
+
+
+# 3. READ AND CLEAN DATA FOR EACH TRASH WHEEL
+
+# Mr. Trash Wheel
+mr_trash_wheel <- read_excel(
+    file_path, 
+    sheet = "Mr. Trash Wheel", 
+    skip = 1,
+    range = cell_cols("A:N") 
+    ) %>%
+  clean_names() %>%
+  filter(!is.na(dumpster)) %>%
+  mutate(
+    sports_balls = as.integer(round(sports_balls)),
+    year = as.numeric(year), 
+    name = "Mr. Trash Wheel"
+  )
+
+# Professor Trash Wheel
+professor_trash_wheel <- read_excel(
+    file_path, 
+    sheet = "Professor Trash Wheel", 
+    skip = 1,
+    range = cell_cols("A:N")
+    ) %>%
+  clean_names() %>%
+  filter(!is.na(dumpster)) %>%
+  mutate(
+    year = as.numeric(year), 
+    name = "Professor Trash Wheel"
+  )
+
+# Gwynns Falls Trash Wheel
+gwynnda_falls_trash_wheel <- read_excel(
+    file_path, 
+    sheet = "Gwynns Falls Trash Wheel",
+    skip = 1,
+    range = cell_cols("A:N")
+    ) %>%
+  clean_names() %>%
+  filter(!is.na(dumpster)) %>%
+  mutate(
+    year = as.numeric(year), 
+    name = "Gwynns Falls Trash Wheel"
+  )
+
+
+# 4. COMBINE DATASETS
+combined_data <- bind_rows(mr_trash_wheel, professor_trash_wheel, gwynnda_falls_trash_wheel)
+
+
+# 5. CALCULATE SUMMARY STATISTICS FOR THE REPORT
+num_observations <- nrow(combined_data)
+
+total_weight_professor <- professor_trash_wheel %>%
+  summarise(total_weight = sum(weight_tons, na.rm = TRUE)) %>%
+  pull(total_weight)
+
+gwynnda_june_cigs <- gwynnda_falls_trash_wheel %>%
+  filter(year(date) == 2022 & month(date) == 6) %>%
+  summarise(total_cigs = sum(cigarette_butts, na.rm = TRUE)) %>%
+  pull(total_cigs)
+
+num_observations
+round(total_weight_professor, 2)
+format(gwynnda_june_cigs, big.mark = ",")
+```
+
+The data from the "Mr. Trash Wheel", "Professor Trash Wheel", and "Gwynns Falls Trash Wheel" sheets were imported, cleaned, and combined into a single tidy dataset. 
+
+The final dataset contains 1188 observations, each representing a dumpster collection event. 
+
+Key variables include name (identifying the trash wheel), date of collection, weight_tons, and counts for specific items like plastic_bottles and cigarette_butts. 
+
+For the available data, the total weight of trash collected by Professor Trash Wheel was 282.26 tons
+
+The total number of cigarette butts collected by the Gwynns Falls Trash Wheel in June of 2022 was 18,120.
+
+# Problem 3
+```{r}
+# Load necessary libraries
+library(readr)
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(knitr)
+
+zillow_rent_raw <- read_csv("data/Zip_zori_uc_sfrcondomfr_sm_month_NYC.csv")
+zip_codes_raw <- read_csv("data/Zip Codes.csv")
+
+zillow_rent_long <- zillow_rent_raw %>%
+  pivot_longer(
+    cols = starts_with("20"),
+    names_to = "date",
+    values_to = "rent_index"
+  ) %>%
+  rename(
+    zip_code = RegionName,
+    borough = CountyName
+  ) %>%
+  mutate(date = as.Date(date),
+         zip_code = as.character(zip_code)) %>%
+  select(zip_code, borough, date, rent_index) %>%
+  filter(!is.na(rent_index))
+
+zip_codes_clean <- zip_codes_raw %>%
+  rename(
+    zip_code = ZipCode,
+    neighborhood = Neighborhood
+  ) %>%
+  mutate(zip_code = as.character(zip_code)) %>%
+  select(zip_code, neighborhood)
+
+
+distinct_neighborhoods <- zip_codes_clean %>%
+  group_by(zip_code) %>%
+  summarise(neighborhood = first(neighborhood), .groups = 'drop')
+
+covid_rent_comparison <- zillow_rent_long %>%
+  filter(month(date) == 1 & year(date) %in% c(2020, 2021)) %>%
+  pivot_wider(
+    names_from = date,
+    values_from = rent_index,
+    names_prefix = "rent_"
+  ) %>%
+  rename(rent_2020 = `rent_2020-01-31`, rent_2021 = `rent_2021-01-31`) %>%
+  filter(!is.na(rent_2020) & !is.na(rent_2021)) %>%
+  mutate(rent_change = rent_2021 - rent_2020) %>%
+  arrange(rent_change)
+
+
+top_10_drops <- covid_rent_comparison %>%
+  head(10) %>%
+  left_join(distinct_neighborhoods, by = "zip_code") %>%
+  select(zip_code, borough, neighborhood, rent_2020, rent_2021, rent_change)
+
+kable(
+  top_10_drops,
+  col.names = c("ZIP Code", "Borough", "Neighborhood", "Rent (Jan 2020)", "Rent (Jan 2021)", "Change"),
+  digits = 2,
+  caption = "Top 10 ZIP Codes by Rent Drop (Jan 2020 to Jan 2021)"
+)
+```
+
+
+
+Description of the Tidy Dataset
+The final merged dataset contains 17,255 observations of monthly rental price indices across New York City. It includes data for 145 unique ZIP codes, which are mapped to 61 unique neighborhoods.
+
+Missing ZIP Codes
+There are 85 ZIP codes listed in the Zip Codes.csv file that do not appear in the Zillow rental dataset.
+Examples include 10004, 10045, 10101, 10102, and 10108.
+
+There are several likely reasons for these exclusions:
+Non-Residential Areas: Many of these ZIP codes correspond to areas with very few or no residential properties. For example, 10004 primarily covers the Statue of Liberty and Ellis Island, while other ZIP codes can correspond to large office buildings (like the Empire State Building, 10118), airports, or industrial zones.
+
+Insufficient Data: Zillow requires a critical mass of rental listings to calculate a reliable rent index. ZIP codes with very low housing stock or infrequent rental turnover would not have enough data points for Zillow to include them in the ZORI dataset.
+
+Rental Price Fluctuations During COVID-19 (table)
+The COVID-19 pandemic significantly impacted the NYC rental market. The table below shows the 10 ZIP codes that experienced the largest drop in the Zillow Observed Rent Index between January 2020 and January 2021.
